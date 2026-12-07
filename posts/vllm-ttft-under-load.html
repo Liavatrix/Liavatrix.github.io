@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why time to first token blows up under load in vLLM, and how to find the gate that's blocking · Liav Adato</title>
+<meta name="description" content="A new request in vLLM passes three gates before its first token: the sequence cap, the token budget and the KV cache. How to tell from vLLM's own metrics which one is blocking, and what to change for each.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <a class="name" href="../">Liav Adato</a>
+  <nav><a href="../#offers">Work with me</a><a href="vllm-ttft-under-load.html">Writing</a><a href="https://github.com/Liavatrix">GitHub</a></nav>
+</header>
+<main>
+<h1>Why time to first token blows up under load in vLLM, and how to find the gate that's blocking</h1>
+<p class="meta">December 2026 · about 8 minutes</p>
+
+<p>The pattern is common. At low traffic your vLLM server answers in a few hundred milliseconds. Traffic doubles,
+tokens per second still look healthy, and p99 time to first token (TTFT) goes from half a second to eight. Users
+don't see your throughput. They see a spinner.</p>
+
+<p>The usual reaction is to add GPUs. Sometimes that's right. Often the requests are waiting at one specific gate in
+the scheduler, and a configuration change moves it. This post explains the three gates, how to tell from vLLM's own
+metrics which one is closed, and what to change for each, with the cost of each change.</p>
+
+<h2>What a new request waits for</h2>
+<p>vLLM's V1 engine works in steps. In each step the scheduler fills a batch in a fixed order:</p>
+<ol>
+  <li><b>Running requests first.</b> Requests already decoding get their next token, and partly done prefills get
+  their next chunk.</li>
+  <li><b>Then waiting requests, in order.</b> A queued request is admitted only if it passes three gates.</li>
+</ol>
+
+<table>
+<tr><th>Gate</th><th>The limit</th><th>Closed when</th></tr>
+<tr><td>Sequence cap</td><td><code>--max-num-seqs</code></td><td>The number of running requests has hit the cap.
+Nothing new gets in until someone finishes.</td></tr>
+<tr><td>Token budget</td><td><code>--max-num-batched-tokens</code></td><td>Running work used up this step's token
+budget. Decodes cost one token each; chunked prefills of other long prompts can take most of it.</td></tr>
+<tr><td>KV cache</td><td>GPU memory left for KV blocks</td><td>There aren't enough free blocks for the prompt. If
+running requests themselves run out of blocks, vLLM preempts one: it goes back to the queue and its work is
+recomputed later.</td></tr>
+</table>
+
+<p>So TTFT has two parts: time in the queue in front of these gates, and prefill time once admitted, which with
+chunked prefill can span several steps. vLLM measures both separately, which is the key to the diagnosis.</p>
+
+<h2>Step 1: split TTFT into queue time and prefill time</h2>
+<p>vLLM serves Prometheus metrics at <code>/metrics</code>. Compare two histograms:</p>
+<ul class="plain">
+  <li><code>vllm:request_queue_time_seconds</code>: how long requests waited before being scheduled.</li>
+  <li><code>vllm:request_prefill_time_seconds</code>: how long the prefill took once it started.</li>
+</ul>
+<p>If queue time dominates, the problem is admission: one of the three gates. If prefill time dominates, the problem
+is the work itself: long prompts, small chunks, or prefills competing with decodes for the same steps. Most bad
+tails under load are mostly queue time.</p>
+
+<h2>Step 2: find the closed gate</h2>
+<table>
+<tr><th>What you see</th><th>Closed gate</th></tr>
+<tr><td><code>vllm:num_requests_running</code> flat at your <code>--max-num-seqs</code>,
+<code>vllm:num_requests_waiting</code> climbing, <code>vllm:kv_cache_usage_perc</code> well below 1</td>
+<td>Sequence cap</td></tr>
+<tr><td><code>vllm:kv_cache_usage_perc</code> near 1 and <code>vllm:num_preemptions</code> rising</td>
+<td>KV cache</td></tr>
+<tr><td>Running below the cap, KV cache has room, queue time still high, long prompts in the mix</td>
+<td>Token budget</td></tr>
+</table>
+<p>Look at these during the bad period, not as daily averages. A gate that's closed for ten minutes at peak won't
+show in a 24-hour mean.</p>
+
+<h2>Step 3: change the right thing</h2>
+
+<h3>Sequence cap</h3>
+<p>If the KV cache has room, raise <code>--max-num-seqs</code>. More requests run together, so each step does more
+work and inter-token latency rises a little; check that it stays inside your target. If the KV cache doesn't have
+room either, you're out of capacity on this replica: add replicas, or reject early. A fast "busy, retry" is a better
+experience than a ten-second queue.</p>
+
+<h3>KV cache</h3>
+<p>Free memory for KV blocks, in roughly this order of cost:</p>
+<ul class="plain">
+  <li>Lower <code>--max-model-len</code> if you don't serve contexts that long. It's free if your traffic allows it.</li>
+  <li>Keep prefix caching on (the default for most models in recent versions). Shared system prompts then reuse
+  blocks instead of filling new ones.</li>
+  <li>Raise <code>--gpu-memory-utilization</code> if other processes don't need the headroom.</li>
+  <li>Store the cache in 8-bit with <code>--kv-cache-dtype fp8</code>. It roughly doubles capacity; check output
+  quality on your own evaluation set.</li>
+  <li>Quantize the weights, which frees memory for the cache. Same rule: check quality first.</li>
+</ul>
+<p>Preemptions are the expensive symptom. A preempted request loses its place and recomputes its prompt later, so
+a steady trickle of preemptions shows up directly in the TTFT tail.</p>
+
+<h3>Token budget</h3>
+<p>Raise <code>--max-num-batched-tokens</code>. Prefills finish in fewer, bigger chunks, so new requests reach
+their first token sooner. The cost is that each step takes longer, so running requests see higher inter-token
+latency. If a few very long prompts are the problem, set <code>--long-prefill-token-threshold</code>: it limits how
+many tokens one long prefill can take in a step, so short requests aren't stuck behind it.</p>
+<p>If some traffic matters more (interactive users versus batch jobs), <code>--scheduling-policy priority</code> lets
+requests carry a priority, and the scheduler admits and keeps the important ones first.</p>
+
+<h2>Step 4: measure both sides of the trade</h2>
+<p>Almost every TTFT fix is paid for with time per output token (TPOT), or with throughput. Measure both, at the
+concurrency you actually see at peak:</p>
+<pre><code>vllm bench serve --base-url http://127.0.0.1:8000 \
+  --model &lt;your-model&gt; --dataset-name random \
+  --random-input-len &lt;your p50 prompt&gt; --random-output-len &lt;your p50 output&gt; \
+  --max-concurrency &lt;your peak&gt; --num-prompts 1000 \
+  --percentile-metrics ttft,tpot,itl --metric-percentiles 50,95,99 \
+  --goodput ttft:1000 tpot:50</code></pre>
+<p><code>--goodput</code> counts only the requests that met both targets (here, first token within 1 second and
+under 50 ms per output token). It's the most honest single number for comparing two configurations: a change that
+raises raw throughput but lowers goodput made the product worse.</p>
+<p>Run the baseline and each change on the same model, quantization, GPU and workload. Change one thing at a time.</p>
+
+<h2>When configuration isn't enough</h2>
+<p>vLLM's default order (running requests first, then the queue) is right for throughput. Under sustained
+decode-heavy load it can keep a new request's prefill waiting for many steps, even though the user waiting for that
+first token is the one who feels it most.</p>
+<p>I've been testing two scheduler policies for that case in
+<a href="https://github.com/Liavatrix/vllm/tree/experiment/ttft-v0.29.0">a public vLLM fork</a>. Both plug in
+through <code>--scheduler-cls</code>, without patching the engine:</p>
+<ul class="plain">
+  <li><b>Fixed reserve:</b> keep a share of every step's token budget for new prefills.</li>
+  <li><b>Time-aware rescue:</b> only when a request has waited longer than a threshold for its first token, reserve
+  room for the oldest one, while guaranteeing running decodes a minimum share.</li>
+</ul>
+<p>The fork also logs counters that say which gate blocked each admission (sequence, KV or token budget), which
+makes step 2 above exact rather than inferred. These are experiments, not recommended defaults. Whether they help
+depends on your traffic, and they should be judged on p99 TTFT and p99 TPOT together.</p>
+
+<h2>Checklist</h2>
+<ol>
+  <li>Split TTFT into queue time and prefill time.</li>
+  <li>If it's queue time, find the closed gate: sequence cap, KV cache or token budget.</li>
+  <li>Change the setting for that gate, one at a time.</li>
+  <li>Measure p99 TTFT, p99 TPOT and goodput at peak concurrency, before and after.</li>
+  <li>Only then decide whether you need more GPUs.</li>
+</ol>
+
+<div class="cta">
+<p><b>If your TTFT or GPU bill is the problem,</b> I do this as fixed-price work: a three-day serving profile with
+ranked fixes, or the profile plus the fixes and a before-and-after benchmark.
+<a href="../#offers">See the options</a>, or message me on
+<a href="https://www.linkedin.com/in/liav-adato-61933b1b2/">LinkedIn</a>.</p>
+</div>
+</main>
+<footer>Liav Adato · ML performance engineer · <a href="../">Home</a></footer>
+</body>
+</html>
