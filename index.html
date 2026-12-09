@@ -3,71 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Liav Adato · ML performance engineer: LLM inference latency and GPU cost</title>
-<meta name="description" content="I make LLM inference faster and cheaper to serve: time to first token, throughput per GPU, cost per million tokens. Fixed-price serving profiles for teams in the US and Europe.">
+<title>Liav Adato · ML Performance Engineer at Amazon</title>
+<meta name="description" content="Liav Adato, ML Performance Engineer at Amazon. Writing and experiments on LLM inference performance.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <a class="name" href="./">Liav Adato</a>
-  <nav><a href="#offers">Work with me</a><a href="posts/vllm-ttft-under-load.html">Writing</a><a href="https://github.com/Liavatrix">GitHub</a></nav>
+  <nav><a href="posts/vllm-ttft-under-load.html">Writing</a><a href="https://github.com/Liavatrix">GitHub</a></nav>
 </header>
 <main>
-<h1>I make LLM inference faster and cheaper to serve.</h1>
-<p class="lede">ML performance engineer. Part-time contracts, remote, for teams in the US and Europe.</p>
+<h1>ML Performance Engineer at Amazon.</h1>
+<p class="lede">I work on LLM inference performance.</p>
 
-<p>Your model works, but users wait too long for the first token, or the GPU bill grows faster than your traffic.
-I find where the time and the money go, fix it, and show the before-and-after numbers on a benchmark you keep.</p>
-
-<h2>Good fits</h2>
+<h2>Writing</h2>
 <ul class="plain">
-  <li>Time to first token or p95 latency jumps once traffic picks up.</li>
-  <li>You pay for GPUs that sit half idle, or you can't tell what one request costs.</li>
-  <li>You're choosing between vLLM, SGLang and TensorRT-LLM, or deciding whether to quantize.</li>
-  <li>You're hiring an inference engineer and need the first win before they start.</li>
+  <li><a href="posts/vllm-ttft-under-load.html">Why time to first token blows up under load in vLLM, and how to find
+  the gate that's blocking</a></li>
 </ul>
 
-<h2 id="offers">Fixed-price work</h2>
-<p>Every engagement is measured against one agreed number: p95 time to first token, tokens per second per GPU, or
-cost per million tokens.</p>
-<div class="cards">
-  <div class="card"><div class="price">$450</div><div class="days">Serving profile · 3 days</div>
-    <p>One model endpoint: latency per stage, GPU utilization, batching and KV-cache behavior. A short report with the
-    top three bottlenecks and the expected gain from each fix.</p></div>
-  <div class="card"><div class="price">$1,200</div><div class="days">Profile and fixes · 7 days</div>
-    <p>The profile, plus the top fixes implemented on your stack (scheduling, batching, KV cache, quantization) and a
-    before-and-after benchmark.</p></div>
-  <div class="card"><div class="price">$2,800</div><div class="days">Serving optimization · 14 days</div>
-    <p>Everything above, plus serving-engine choice, quantization with an accuracy check, a GPU right-sizing and
-    autoscaling plan, and a handover document.</p></div>
-</div>
-<p><b>Want to start now?</b> All three are <a href="https://www.upwork.com/services/product/development-it-faster-cheaper-llm-inference-with-before-and-after-benchmarks-2129978766086864714">available as a fixed-price project on Upwork</a>, paid
-through Upwork's escrow. Larger or ongoing work is quoted after a 15-minute call. I need the model, the serving stack, your traffic shape,
-today's numbers and access to a test environment. I don't need production access.</p>
-
-<h2>How I work</h2>
+<h2>Public work</h2>
 <ul class="plain">
-  <li><b>Measure first.</b> A reproducible benchmark that mirrors your traffic, run before any change.</li>
-  <li><b>Fix in order of gain.</b> Configuration before code, code before hardware.</li>
-  <li><b>Show the trade-off.</b> Most latency fixes cost throughput somewhere. You see both numbers and choose.</li>
-  <li><b>You keep everything.</b> Scripts, dashboards and the write-up stay with your team.</li>
+  <li><a href="https://github.com/Liavatrix/vllm/tree/experiment/ttft-v0.29.0">TTFT-aware scheduling experiments in
+  vLLM</a>: scheduler policies that protect time to first token under decode-heavy load.</li>
 </ul>
 
 <h2>Background</h2>
-<p>ML performance engineer. Previously a senior software engineer at NVIDIA and a software engineer at Amazon Prime
-Video, where I owned about $1M a year of infrastructure spend and cut it through better scaling and a Graviton
-migration. B.Sc. in Computer Science from the Technion.</p>
-<p>Public work: <a href="https://github.com/Liavatrix/vllm/tree/experiment/ttft-v0.29.0">TTFT-aware
-scheduling experiments in vLLM</a>, and <a href="posts/vllm-ttft-under-load.html">why time to first token blows up
-under load</a>.</p>
-
-<div class="cta">
-<p><b>Start with a 15-minute call.</b> Send me a message on
-<a href="https://www.linkedin.com/in/liav-adato-61933b1b2/">LinkedIn</a> with your model, your stack and the number
-that hurts. Or buy the fixed-price profile directly on
-<a href="https://www.upwork.com/services/product/development-it-faster-cheaper-llm-inference-with-before-and-after-benchmarks-2129978766086864714">Upwork</a>.</p>
-</div>
+<p>Previously a senior software engineer at NVIDIA and a software engineer at Amazon Prime Video. B.Sc. in Computer
+Science from the Technion.</p>
+<p><a href="https://github.com/Liavatrix">GitHub</a> · <a href="https://www.linkedin.com/in/liav-adato-61933b1b2/">LinkedIn</a></p>
 </main>
-<footer>Remote from Israel (UTC+2): US Eastern mornings and European afternoons.</footer>
+<footer>Liav Adato · ML Performance Engineer at Amazon</footer>
 </body>
 </html>
